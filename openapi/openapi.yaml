@@ -1,0 +1,273 @@
+openapi: 3.0.3
+info:
+  title: MT Forwarder Registry API
+  description: |
+    Read-only API over the public registry of transport-expedition notifications
+    published at sicmt.ru. The service periodically downloads the latest XLSX,
+    applies changes to Postgres (soft-delete + monotonic version), and serves
+    normalized records.
+  version: 2.0.0
+servers:
+  - url: /
+paths:
+  /health:
+    get:
+      summary: Liveness check
+      operationId: getHealth
+      tags: [system]
+      responses:
+        "200":
+          description: Process is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /ready:
+    get:
+      summary: Readiness check
+      operationId: getReady
+      tags: [system]
+      responses:
+        "200":
+          description: Postgres available and at least one successful sync completed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+        "503":
+          description: Postgres unavailable or first sync not completed yet
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Health"
+  /v1/meta:
+    get:
+      summary: Current registry metadata
+      operationId: getMeta
+      tags: [registry]
+      responses:
+        "200":
+          description: Registry metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Meta"
+  /v1/forwarders:
+    get:
+      summary: List / filter forwarders
+      operationId: listForwarders
+      tags: [registry]
+      parameters:
+        - name: inn
+          in: query
+          schema: { type: string }
+        - name: ogrn
+          in: query
+          schema: { type: string }
+        - name: registry_number
+          in: query
+          schema: { type: string }
+        - name: q
+          in: query
+          description: Case-insensitive Unicode substring search over name fields (full_name / FIO)
+          schema: { type: string }
+        - name: deleted
+          in: query
+          description: |
+            Soft-delete filter. `false` (default) — active rows only;
+            `true` — soft-deleted only; `all` — both.
+          schema:
+            type: string
+            enum: [false, true, all]
+            default: "false"
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 50 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: Page of forwarders
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForwarderList"
+        "400":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Registry not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/forwarders/{registry_number}:
+    get:
+      summary: Get forwarder by registry number
+      description: |
+        Registry numbers may contain `/` (e.g. `GL-B044-00112-00/00000001`).
+        Pass the value as remaining path segments (unencoded slashes), or use
+        `GET /v1/forwarders?registry_number=...` instead.
+
+        Returns `200` with `deleted: true` for soft-deleted rows.
+        `404` only when the registry number does not exist at all.
+      operationId: getForwarderByRegistryNumber
+      tags: [registry]
+      parameters:
+        - name: registry_number
+          in: path
+          required: true
+          style: simple
+          explode: false
+          schema: { type: string }
+      responses:
+        "200":
+          description: Forwarder found (including soft-deleted)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Forwarder"
+        "404":
+          description: Registry number does not exist
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Registry not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /v1/forwarders/by-inn/{inn}:
+    get:
+      summary: Find forwarders by INN
+      operationId: getForwardersByINN
+      tags: [registry]
+      parameters:
+        - name: inn
+          in: path
+          required: true
+          schema: { type: string }
+        - name: deleted
+          in: query
+          description: |
+            Soft-delete filter. `false` (default) — active rows only;
+            `true` — soft-deleted only; `all` — both.
+          schema:
+            type: string
+            enum: [false, true, all]
+            default: "false"
+      responses:
+        "200":
+          description: Matching forwarders (may be empty)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ForwarderList"
+        "400":
+          description: Invalid query parameters
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "503":
+          description: Registry not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status, ready]
+      properties:
+        status:
+          type: string
+          enum: [ok, not_ready]
+        ready:
+          type: boolean
+    Meta:
+      type: object
+      required:
+        - source_page_url
+        - source_file_url
+        - file_name
+        - synced_at
+        - current_version
+        - record_count
+        - ready
+      properties:
+        source_page_url: { type: string, format: uri }
+        source_file_url: { type: string, format: uri }
+        file_name: { type: string }
+        synced_at: { type: string, format: date-time }
+        current_version:
+          type: integer
+          format: int64
+          description: Monotonic registry version; bumps only when apply makes ≥1 change
+          minimum: 0
+        record_count:
+          type: integer
+          description: Number of active (not soft-deleted) forwarders
+        ready: { type: boolean }
+        last_error: { type: string }
+    Forwarder:
+      type: object
+      required:
+        - registry_number
+        - included_at
+        - entity_type
+        - inn
+        - deleted
+        - updated_at
+        - changed_in_version
+      properties:
+        registry_number: { type: string }
+        included_at: { type: string, format: date }
+        entity_type:
+          type: string
+          enum: [ul, ip]
+        inn: { type: string }
+        ogrn: { type: string }
+        full_name: { type: string }
+        address: { type: string }
+        last_name: { type: string }
+        first_name: { type: string }
+        middle_name: { type: string }
+        deleted:
+          type: boolean
+          description: Soft-deleted (absent from the latest source file)
+        updated_at:
+          type: string
+          format: date-time
+          description: Last time this row was inserted, updated, soft-deleted, or undeleted
+        changed_in_version:
+          type: integer
+          format: int64
+          description: Registry version in which this row last changed
+          minimum: 1
+    ForwarderList:
+      type: object
+      required: [total, limit, offset, items]
+      properties:
+        total: { type: integer }
+        limit: { type: integer }
+        offset: { type: integer }
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Forwarder"
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string }
+tags:
+  - name: system
+  - name: registry

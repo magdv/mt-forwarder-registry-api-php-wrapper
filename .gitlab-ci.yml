@@ -1,0 +1,29 @@
+# GitLab CI for magdv/mt-forwarder-registry-api
+#
+# Jobs:
+#   test — PHPUnit against mocked HTTP responses (no live API).
+
+stages:
+  - test
+
+variables:
+  COMPOSER_ALLOW_SUPERUSER: "1"
+  FF_USE_FASTZIP: "true"
+
+.default_php:
+  image: php:8.3-cli-bookworm
+  before_script:
+    - apt-get update -qq
+    - apt-get install -y -qq --no-install-recommends unzip git curl
+    - curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/local/bin --filename=composer
+    - echo 'memory_limit=512M' > /usr/local/etc/php/conf.d/memory.ini
+    - composer update --no-interaction --prefer-dist --no-progress
+
+test:
+  extends: .default_php
+  stage: test
+  script:
+    - vendor/bin/phpunit
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH

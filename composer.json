@@ -1,0 +1,34 @@
+{
+    "name": "magdv/mt-forwarder-registry-api",
+    "description": "PHP client for MT Forwarder Registry API (system + registry read endpoints)",
+    "type": "library",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.3",
+        "ext-curl": "*",
+        "ext-json": "*",
+        "ext-mbstring": "*",
+        "guzzlehttp/guzzle": "^7.3",
+        "guzzlehttp/psr7": "^1.7 || ^2.0"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^11.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "MagDV\\MtForwarderRegistry\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "MagDV\\MtForwarderRegistry\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "generate": "bin/generate"
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

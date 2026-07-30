@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# Regenerate the PHP client from openapi/openapi.yaml into src/.
+# Requires Docker. Does not overwrite README, tests/, CI, or hand-maintained composer metadata.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GENERATOR_IMAGE="openapitools/openapi-generator-cli:v7.14.0"
+OUT="${ROOT}/build/generated"
+SPEC="${ROOT}/openapi/openapi.yaml"
+ARTIFACT_VERSION="$(grep -E '^\s+version:' "${SPEC}" | head -1 | awk '{print $2}')"
+
+if [[ ! -f "${SPEC}" ]]; then
+  echo "error: missing ${SPEC}" >&2
+  exit 1
+fi
+
+rm -rf "${OUT}"
+mkdir -p "${OUT}"
+
+echo "==> Generating PHP client (${GENERATOR_IMAGE}, artifactVersion=${ARTIFACT_VERSION})"
+docker run --rm \
+  -v "${ROOT}:/local" \
+  "${GENERATOR_IMAGE}" generate \
+  -i /local/openapi/openapi.yaml \
+  -g php \
+  -o /local/build/generated \
+  --additional-properties=\
+invokerPackage=MagDV\\MtForwarderRegistry,\
+apiPackage=Api,\
+modelPackage=Model,\
+composerPackageName=magdv/mt-forwarder-registry-api,\
+artifactVersion="${ARTIFACT_VERSION}",\
+srcBasePath=src
+
+echo "==> Copying generated src/ into repository"
+rm -rf "${ROOT}/src"
+cp -R "${OUT}/src" "${ROOT}/src"
+
+echo "==> Merging runtime require from generated composer.json"
+ROOT="${ROOT}" python3 <<'PY'
+import json
+import os
+from pathlib import Path
+
+root = Path(os.environ["ROOT"])
+generated = json.loads((root / "build/generated/composer.json").read_text())
+package_path = root / "composer.json"
+
+if package_path.exists():
+    data = json.loads(package_path.read_text())
+else:
+    data = {
+        "name": "magdv/mt-forwarder-registry-api",
+        "description": "PHP client for MT Forwarder Registry API",
+        "type": "library",
+        "license": "proprietary",
+        "autoload": {
+            "psr-4": {
+                "MagDV\\MtForwarderRegistry\\": "src/"
+            }
+        },
+        "autoload-dev": {
+            "psr-4": {
+                "MagDV\\MtForwarderRegistry\\Tests\\": "tests/"
+            }
+        },
+        "require-dev": {
+            "phpunit/phpunit": "^11.5"
+        },
+        "scripts": {"test": "phpunit"},
+        "config": {"sort-packages": True},
+    }
+
+require = dict(generated.get("require", {}))
+require["php"] = "^8.3"
+data["require"] = require
+data["name"] = "magdv/mt-forwarder-registry-api"
+data.setdefault("description", "PHP client for MT Forwarder Registry API")
+data.setdefault("type", "library")
+data.setdefault("license", "proprietary")
+data.setdefault(
+    "autoload",
+    {"psr-4": {"MagDV\\MtForwarderRegistry\\": "src/"}},
+)
+data.setdefault(
+    "autoload-dev",
+    {"psr-4": {"MagDV\\MtForwarderRegistry\\Tests\\": "tests/"}},
+)
+data.setdefault("require-dev", {"phpunit/phpunit": "^11.5"})
+for drop in ("authors", "homepage", "keywords", "support"):
+    data.pop(drop, None)
+
+package_path.write_text(json.dumps(data, indent=4, ensure_ascii=False) + "\n")
+print(f"    wrote {package_path} (php ^8.3, runtime deps from generator)")
+PY
+
+echo "==> Done. Review src/ and run: composer update && vendor/bin/phpunit"
