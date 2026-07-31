@@ -8,29 +8,11 @@ PHP 8.3 клиент к [MT Forwarder Registry API](https://forwarder-registry.l
 
 ## Установка
 
-Пакет proprietary (не на Packagist). В `composer.json` потребителя:
-
-```json
-{
-  "repositories": [
-    {
-      "type": "vcs",
-      "url": "git@gitlab.dev.magdv.com:cargomart/services/mt-forwarder-registry/mt-forwarder-registry-api-php-wrapper.git"
-    }
-  ],
-  "require": {
-    "magdv/mt-forwarder-registry-api": "^2.0"
-  }
-}
-```
-
-Затем:
-
 ```bash
-composer update magdv/mt-forwarder-registry-api
+composer require magdv/mt-forwarder-registry-api:^2.0
 ```
 
-Нужен SSH-доступ к GitLab MagDV (или HTTPS + token).
+Репозиторий: [github.com/magdv/mt-forwarder-registry-api-php-wrapper](https://github.com/magdv/mt-forwarder-registry-api-php-wrapper).
 
 ## Использование
 

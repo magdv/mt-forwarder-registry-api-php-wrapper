@@ -2,7 +2,14 @@
     "name": "magdv/mt-forwarder-registry-api",
     "description": "PHP client for MT Forwarder Registry API (system + registry read endpoints)",
     "type": "library",
-    "license": "proprietary",
+    "license": "MIT",
+    "homepage": "https://github.com/magdv/mt-forwarder-registry-api-php-wrapper",
+    "keywords": [
+        "mt-forwarder-registry",
+        "openapi",
+        "api-client",
+        "php"
+    ],
     "require": {
         "php": "^8.3",
         "ext-curl": "*",
