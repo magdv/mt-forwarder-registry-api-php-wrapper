@@ -25,6 +25,8 @@ use MagDV\MtForwarderRegistry\Model\Health;
 
 $config = Configuration::getDefaultConfiguration()
     ->setHost('https://forwarder-registry.log.magdv.com');
+    // defaults: timeout=1.0s, connect_timeout=0.5s
+    // ->setTimeout(2.0)->setConnectTimeout(1.0);
 
 $system = new SystemApi(null, $config);
 $health = $system->getHealth(); // liveness: обычно 200
@@ -51,6 +53,24 @@ $one = $api->getForwarderByRegistryNumber('GL-B044-00112-00/00000051');
 
 Auth не требуется (публичный read API).
 
+### Таймауты HTTP
+
+По умолчанию (через `Configuration`):
+
+| Опция Guzzle | Метод | Default |
+|--------------|--------|---------|
+| `timeout` | `setTimeout()` / `getTimeout()` | `1.0` сек |
+| `connect_timeout` | `setConnectTimeout()` / `getConnectTimeout()` | `0.5` сек |
+
+Значения применяются на каждый запрос (`SystemApi` / `RegistryApi`). Пример:
+
+```php
+$config = Configuration::getDefaultConfiguration()
+    ->setHost('https://forwarder-registry.log.magdv.com')
+    ->setTimeout(3.0)
+    ->setConnectTimeout(1.0);
+```
+
 Ошибки registry (`400` / `404` / `503`) тоже приходят как `ApiException`; типизированное тело `Error` — в `getResponseObject()`.
 
 **Не используйте `*Async` / `*AsyncWithHttpInfo`.** Они приходят из шаблона OpenAPI Generator as-is: при сетевых сбоях (`ConnectException`) rejection-handler может упасть с PHP `Error` вместо `ApiException`, а typed `getResponseObject()` на ошибках может отсутствовать. Поддерживаемый контракт пакета — синхронные методы (`getMeta`, `listForwarders`, …).
@@ -63,7 +83,7 @@ Auth не требуется (публичный read API).
 
 | Класс | Роль |
 |-------|------|
-| `MagDV\MtForwarderRegistry\Configuration` | `setHost()` для stand/prod |
+| `MagDV\MtForwarderRegistry\Configuration` | `setHost()`, `setTimeout()` / `setConnectTimeout()` |
 | `MagDV\MtForwarderRegistry\Api\SystemApi` | `getHealth`, `getReady` |
 | `MagDV\MtForwarderRegistry\Api\RegistryApi` | `getMeta`, `listForwarders`, `getForwarderByRegistryNumber`, `getForwardersByINN` |
 | `MagDV\MtForwarderRegistry\Model\*` | `Health`, `Meta`, `Forwarder`, `ForwarderList`, `Error` |
@@ -76,7 +96,7 @@ Auth не требуется (публичный read API).
 2. Запустить `bin/generate` (нужен Docker; CLI pinned: `openapitools/openapi-generator-cli:v7.14.0`).
 3. Прогнать тесты: `composer update && vendor/bin/phpunit`. При bump `info.version` обновится `artifactVersion` в генерации.
 
-Генерация пишет только в `build/generated/`, затем копирует `src/` и мержит runtime-зависимости в `composer.json` (`php: ^8.3`). README, `tests/`, CI не затираются.
+Генерация пишет только в `build/generated/`, затем копирует `src/`, накладывает `bin/patch-timeouts` (таймауты в `Configuration` / API) и мержит runtime-зависимости в `composer.json` (`php: ^8.3`). README, `tests/`, CI не затираются.
 
 ## Разработка
 

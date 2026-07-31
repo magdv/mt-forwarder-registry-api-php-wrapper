@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Re-apply HTTP timeout support after OpenAPI Generator overwrites src/."""
+
+from __future__ import annotations
+
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+TIMEOUT_PROPS = """
+    /**
+     * Total request timeout in seconds (Guzzle `timeout`).
+     *
+     * @var float
+     */
+    protected $timeout = 1.0;
+
+    /**
+     * Connection timeout in seconds (Guzzle `connect_timeout`).
+     *
+     * @var float
+     */
+    protected $connectTimeout = 0.5;
+"""
+
+TIMEOUT_METHODS = """
+    /**
+     * Sets total request timeout in seconds (Guzzle `timeout`).
+     *
+     * @param float $timeout
+     *
+     * @return $this
+     */
+    public function setTimeout(float $timeout)
+    {
+        $this->timeout = $timeout;
+        return $this;
+    }
+
+    /**
+     * Gets total request timeout in seconds.
+     *
+     * @return float
+     */
+    public function getTimeout(): float
+    {
+        return $this->timeout;
+    }
+
+    /**
+     * Sets connection timeout in seconds (Guzzle `connect_timeout`).
+     *
+     * @param float $connectTimeout
+     *
+     * @return $this
+     */
+    public function setConnectTimeout(float $connectTimeout)
+    {
+        $this->connectTimeout = $connectTimeout;
+        return $this;
+    }
+
+    /**
+     * Gets connection timeout in seconds.
+     *
+     * @return float
+     */
+    public function getConnectTimeout(): float
+    {
+        return $this->connectTimeout;
+    }
+"""
+
+HTTP_OPTIONS_OLD = """    protected function createHttpClientOption()
+    {
+        $options = [];
+        if ($this->config->getDebug()) {
+            $options[RequestOptions::DEBUG] = fopen($this->config->getDebugFile(), 'a');
+            if (!$options[RequestOptions::DEBUG]) {
+                throw new \\RuntimeException('Failed to open the debug file: ' . $this->config->getDebugFile());
+            }
+        }
+
+        return $options;
+    }"""
+
+HTTP_OPTIONS_NEW = """    protected function createHttpClientOption()
+    {
+        $options = [
+            RequestOptions::TIMEOUT => $this->config->getTimeout(),
+            RequestOptions::CONNECT_TIMEOUT => $this->config->getConnectTimeout(),
+        ];
+        if ($this->config->getDebug()) {
+            $options[RequestOptions::DEBUG] = fopen($this->config->getDebugFile(), 'a');
+            if (!$options[RequestOptions::DEBUG]) {
+                throw new \\RuntimeException('Failed to open the debug file: ' . $this->config->getDebugFile());
+            }
+        }
+
+        return $options;
+    }"""
+
+
+def patch_configuration(path: Path) -> None:
+    text = path.read_text()
+    if "function setTimeout(" in text:
+        print(f"    {path.relative_to(ROOT)}: timeouts already present")
+        return
+
+    host_prop = re.search(
+        r"(protected \$host = 'http://localhost';\n)",
+        text,
+    )
+    if not host_prop:
+        raise SystemExit(f"error: host property not found in {path}")
+
+    text = text[: host_prop.end()] + TIMEOUT_PROPS + text[host_prop.end() :]
+
+    host_getter = re.search(
+        r"(public function getHost\(\)\n    \{\n        return \$this->host;\n    \}\n)",
+        text,
+    )
+    if not host_getter:
+        raise SystemExit(f"error: getHost() not found in {path}")
+
+    text = text[: host_getter.end()] + TIMEOUT_METHODS + text[host_getter.end() :]
+    path.write_text(text)
+    print(f"    {path.relative_to(ROOT)}: injected timeout accessors")
+
+
+def patch_api(path: Path) -> None:
+    text = path.read_text()
+    if "RequestOptions::TIMEOUT => $this->config->getTimeout()" in text:
+        print(f"    {path.relative_to(ROOT)}: timeouts already present")
+        return
+    if HTTP_OPTIONS_OLD not in text:
+        raise SystemExit(f"error: createHttpClientOption pattern not found in {path}")
+    path.write_text(text.replace(HTTP_OPTIONS_OLD, HTTP_OPTIONS_NEW))
+    print(f"    {path.relative_to(ROOT)}: patched createHttpClientOption")
+
+
+def main() -> int:
+    patch_configuration(ROOT / "src/Configuration.php")
+    for rel in ("src/Api/RegistryApi.php", "src/Api/SystemApi.php"):
+        patch_api(ROOT / rel)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

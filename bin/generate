@@ -36,6 +36,9 @@ echo "==> Copying generated src/ into repository"
 rm -rf "${ROOT}/src"
 cp -R "${OUT}/src" "${ROOT}/src"
 
+echo "==> Applying HTTP timeout defaults (Configuration + createHttpClientOption)"
+python3 "${ROOT}/bin/patch-timeouts"
+
 echo "==> Merging runtime require from generated composer.json"
 ROOT="${ROOT}" python3 <<'PY'
 import json

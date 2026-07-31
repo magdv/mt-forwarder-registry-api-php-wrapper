@@ -69,6 +69,47 @@ final class ClientTest extends TestCase
         return $request->getUri()->getPath();
     }
 
+    public function testDefaultTimeouts(): void
+    {
+        $config = new Configuration();
+
+        self::assertSame(1.0, $config->getTimeout());
+        self::assertSame(0.5, $config->getConnectTimeout());
+    }
+
+    public function testCustomTimeoutsAreSentOnRequest(): void
+    {
+        $mock = new MockHandler([
+            $this->json(200, ['status' => 'ok', 'ready' => true]),
+        ]);
+        $config = (new Configuration())
+            ->setHost('https://forwarder-registry.example.test')
+            ->setTimeout(3.0)
+            ->setConnectTimeout(1.5);
+        $api = new SystemApi($this->client($mock), $config);
+
+        $api->getHealth();
+
+        self::assertNotEmpty($this->history);
+        $options = $this->history[0]['options'];
+        self::assertSame(3.0, $options['timeout']);
+        self::assertSame(1.5, $options['connect_timeout']);
+    }
+
+    public function testDefaultTimeoutsAreSentOnRequest(): void
+    {
+        $mock = new MockHandler([
+            $this->json(200, ['status' => 'ok', 'ready' => true]),
+        ]);
+        $api = new SystemApi($this->client($mock), $this->config());
+
+        $api->getHealth();
+
+        $options = $this->history[0]['options'];
+        self::assertSame(1.0, $options['timeout']);
+        self::assertSame(0.5, $options['connect_timeout']);
+    }
+
     public function testGetHealth(): void
     {
         $mock = new MockHandler([

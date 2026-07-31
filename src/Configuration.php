@@ -96,6 +96,20 @@ class Configuration
     protected $host = 'http://localhost';
 
     /**
+     * Total request timeout in seconds (Guzzle `timeout`).
+     *
+     * @var float
+     */
+    protected $timeout = 1.0;
+
+    /**
+     * Connection timeout in seconds (Guzzle `connect_timeout`).
+     *
+     * @var float
+     */
+    protected $connectTimeout = 0.5;
+
+    /**
      * User agent of the HTTP request, set to "OpenAPI-Generator/{version}/PHP" by default
      *
      * @var string
@@ -297,6 +311,52 @@ class Configuration
     public function getHost()
     {
         return $this->host;
+    }
+
+    /**
+     * Sets total request timeout in seconds (Guzzle `timeout`).
+     *
+     * @param float $timeout
+     *
+     * @return $this
+     */
+    public function setTimeout(float $timeout)
+    {
+        $this->timeout = $timeout;
+        return $this;
+    }
+
+    /**
+     * Gets total request timeout in seconds.
+     *
+     * @return float
+     */
+    public function getTimeout(): float
+    {
+        return $this->timeout;
+    }
+
+    /**
+     * Sets connection timeout in seconds (Guzzle `connect_timeout`).
+     *
+     * @param float $connectTimeout
+     *
+     * @return $this
+     */
+    public function setConnectTimeout(float $connectTimeout)
+    {
+        $this->connectTimeout = $connectTimeout;
+        return $this;
+    }
+
+    /**
+     * Gets connection timeout in seconds.
+     *
+     * @return float
+     */
+    public function getConnectTimeout(): float
+    {
+        return $this->connectTimeout;
     }
 
     /**

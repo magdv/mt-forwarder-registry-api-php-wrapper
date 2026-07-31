@@ -1387,7 +1387,10 @@ class RegistryApi
      */
     protected function createHttpClientOption()
     {
-        $options = [];
+        $options = [
+            RequestOptions::TIMEOUT => $this->config->getTimeout(),
+            RequestOptions::CONNECT_TIMEOUT => $this->config->getConnectTimeout(),
+        ];
         if ($this->config->getDebug()) {
             $options[RequestOptions::DEBUG] = fopen($this->config->getDebugFile(), 'a');
             if (!$options[RequestOptions::DEBUG]) {
